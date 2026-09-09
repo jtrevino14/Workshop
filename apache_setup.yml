@@ -1,0 +1,24 @@
+---
+- name: Deploy Apache Web Server via GitOps
+  hosts: all
+  become: true
+  
+  tasks:
+    - name: Ensure Apache is installed
+      ansible.builtin.package:
+        name: httpd
+        state: present
+
+    - name: Deploy the website content
+      ansible.builtin.copy:
+        src: index.html
+        dest: /var/www/html/index.html
+        owner: apache
+        group: apache
+        mode: '0644'
+
+    - name: Ensure Apache is running and enabled on boot
+      ansible.builtin.service:
+        name: httpd
+        state: started
+        enabled: true
