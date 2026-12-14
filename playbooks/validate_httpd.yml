@@ -1,0 +1,61 @@
+---
+- name: Validate HTTPD desired state
+  hosts: webservers
+  become: true
+  gather_facts: false
+
+  vars:
+    security_config: /etc/httpd/conf.d/aap-demo-security.conf
+
+  tasks:
+    - name: Gather service information
+      ansible.builtin.service_facts:
+
+    - name: Verify HTTPD is running and enabled
+      ansible.builtin.assert:
+        that:
+          - "'httpd.service' in ansible_facts.services"
+          - ansible_facts.services['httpd.service'].state == 'running'
+          - ansible_facts.services['httpd.service'].status == 'enabled'
+        fail_msg: "DRIFT DETECTED: HTTPD is not running and enabled."
+
+    - name: Check managed security configuration
+      ansible.builtin.stat:
+        path: "{{ security_config }}"
+        checksum_algorithm: sha256
+      register: baseline_file
+
+    - name: Verify security baseline contents and permissions
+      ansible.builtin.assert:
+        that:
+          - baseline_file.stat.exists
+          - baseline_file.stat.isreg | default(false)
+          - baseline_file.stat.checksum | default('') == expected_checksum
+          - baseline_file.stat.mode | default('') == '0644'
+          - baseline_file.stat.uid | default(-1) == 0
+          - baseline_file.stat.gid | default(-1) == 0
+        fail_msg: "DRIFT DETECTED: Managed HTTPD security configuration does not match desired state."
+      vars:
+        expected_checksum: >-
+          {{ lookup('ansible.builtin.file', 'files/aap-demo-security.conf', rstrip=False) | hash('sha256') }}
+
+    - name: Validate Apache configuration syntax
+      ansible.builtin.command:
+        cmd: httpd -t
+      changed_when: false
+
+    - name: Validate application endpoint
+      ansible.builtin.uri:
+        url: http://127.0.0.1/
+        status_code: 200
+        return_content: true
+        use_proxy: false
+      register: http_check
+
+    - name: Verify effective server header and expected website
+      ansible.builtin.assert:
+        that:
+          - http_check.server | default('') == 'Apache'
+          - "'Enterprise Automation Lifecycle' in http_check.content"
+        fail_msg: "VALIDATION FAILED: Unexpected Server header or application content."
+        success_msg: "HTTPD service, security baseline and application checks passed."

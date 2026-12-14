@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Automation Capstone</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #111827; color: #f9fafb; margin: 0; }
+    main { max-width: 720px; margin: 4rem auto; padding: 2rem; background: #1f2937; border-radius: 1rem; }
+    h1 { font-size: 2rem; } .status { color: #86efac; } code { overflow-wrap: anywhere; }
+    dt { color: #9ca3af; margin-top: 1rem; } dd { margin-left: 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <p>ANSIBLE AUTOMATION PLATFORM | CAPSTONE</p>
+    <h1>Enterprise Automation Lifecycle</h1>
+    <p class="status">Application content deployed</p>
+    <dl>
+      <dt>Release</dt><dd>1.0</dd>
+      <dt>Inventory host</dt><dd>{{ inventory_hostname | e }}</dd>
+      <dt>OS hostname</dt><dd>{{ ansible_facts['hostname'] | e }}</dd>
+      <dt>Actual SCM revision</dt><dd><code>{{ awx_project_revision | default('local-run') | e }}</code></dd>
+      <dt>GitLab pipeline</dt><dd>{{ pipeline_id | default('manual-run') | e }}</dd>
+    </dl>
+    <p>Source control, controlled deployment, validation and automated recovery.</p>
+  </main>
+</body>
+</html>

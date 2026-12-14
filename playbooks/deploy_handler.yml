@@ -1,0 +1,14 @@
+---
+- name: Notify operators of the unsuccessful release
+  ansible.builtin.import_playbook: notify_team.yml
+
+- name: Preserve failed release status
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+
+  tasks:
+    - name: Mark release as failed after notification
+      ansible.builtin.fail:
+        msg: "Release did not complete successfully. Review the failed workflow node and notification output."

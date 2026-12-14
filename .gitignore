@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.ansible/
+.cache/
+.venv/
+.env
+*.retry
+aap-deployment.json

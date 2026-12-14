@@ -1,0 +1,52 @@
+---
+- name: Deploy Capstone website
+  hosts: webservers
+  become: true
+  gather_facts: true
+
+  vars:
+    demo_web_root: /var/www/html
+    simulate_deployment_failure: false
+    git_commit: ""
+
+  tasks:
+    - name: Confirm AAP is executing the validated Git revision
+      ansible.builtin.assert:
+        that:
+          - awx_project_revision | default('') == git_commit
+        fail_msg: "AAP project revision differs from the commit validated by CI. Sync the project and retry."
+      when: git_commit | length > 0
+
+    - name: Simulate controlled deployment failure
+      ansible.builtin.fail:
+        msg: "DEMO FAILURE: Application deployment intentionally stopped before changing the host."
+      when: simulate_deployment_failure | bool
+
+    - name: Ensure HTTPD is installed
+      ansible.builtin.package:
+        name: httpd
+        state: present
+
+    - name: Ensure web root directory exists
+      ansible.builtin.file:
+        path: "{{ demo_web_root }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Deploy demo website
+      ansible.builtin.template:
+        src: index.html.j2
+        dest: "{{ demo_web_root }}/index.html"
+        owner: root
+        group: root
+        mode: "0644"
+        setype: httpd_sys_content_t
+
+    - name: Display release context
+      ansible.builtin.debug:
+        msg:
+          - "Host: {{ inventory_hostname }}"
+          - "SCM revision: {{ awx_project_revision | default('local-run') }}"
+          - "Pipeline ID: {{ pipeline_id | default('manual-run') }}"

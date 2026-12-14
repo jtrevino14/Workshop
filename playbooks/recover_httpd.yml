@@ -1,0 +1,36 @@
+---
+- name: Recover HTTPD service
+  hosts: webservers
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Ensure HTTPD is enabled and running
+      ansible.builtin.service:
+        name: httpd
+        state: started
+        enabled: true
+
+    - name: Validate application availability
+      ansible.builtin.uri:
+        url: http://127.0.0.1/
+        status_code: 200
+        return_content: true
+        use_proxy: false
+      register: health_check
+      until: health_check.status | default(0) == 200
+      retries: 5
+      delay: 3
+
+    - name: Verify expected application was restored
+      ansible.builtin.assert:
+        that:
+          - "'Enterprise Automation Lifecycle' in health_check.content"
+        fail_msg: "HTTPD is responding but the expected application was not found."
+
+    - name: Report successful recovery
+      ansible.builtin.debug:
+        msg:
+          - "Host: {{ inventory_hostname }}"
+          - "HTTPD service is running."
+          - "HTTP status: {{ health_check.status }}"

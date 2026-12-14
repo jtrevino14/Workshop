@@ -1,0 +1,89 @@
+---
+- name: Remediate HTTPD configuration drift
+  hosts: webservers
+  become: true
+  gather_facts: false
+
+  vars:
+    security_config: /etc/httpd/conf.d/aap-demo-security.conf
+
+  handlers:
+    - name: Reload HTTPD
+      ansible.builtin.service:
+        name: httpd
+        state: reloaded
+
+  tasks:
+    - name: Ensure HTTPD is installed
+      ansible.builtin.package:
+        name: httpd
+        state: present
+
+    - name: Read existing managed configuration state
+      ansible.builtin.stat:
+        path: "{{ security_config }}"
+      register: old_baseline
+
+    - name: Apply managed security configuration safely
+      block:
+        - name: Enforce HTTPD security baseline
+          ansible.builtin.copy:
+            src: aap-demo-security.conf
+            dest: "{{ security_config }}"
+            owner: root
+            group: root
+            mode: "0644"
+            backup: true
+          register: baseline_update
+          notify: Reload HTTPD
+
+        - name: Validate full Apache configuration
+          ansible.builtin.command:
+            cmd: httpd -t
+          changed_when: false
+      rescue:
+        - name: Restore previous baseline if replaced
+          ansible.builtin.copy:
+            src: "{{ baseline_update.backup_file }}"
+            dest: "{{ security_config }}"
+            remote_src: true
+            mode: preserve
+          when:
+            - baseline_update is defined
+            - baseline_update.backup_file is defined
+
+        - name: Remove newly created invalid baseline
+          ansible.builtin.file:
+            path: "{{ security_config }}"
+            state: absent
+          when: not old_baseline.stat.exists
+
+        - name: Stop remediation after configuration failure
+          ansible.builtin.fail:
+            msg: "HTTPD configuration validation failed. Review the Apache configuration before continuing."
+
+    - name: Ensure HTTPD is enabled and running
+      ansible.builtin.service:
+        name: httpd
+        enabled: true
+        state: started
+
+    - name: Inspect running HTTPD response header
+      ansible.builtin.uri:
+        url: http://127.0.0.1/
+        method: HEAD
+        status_code: 200
+        use_proxy: false
+      register: running_httpd
+      failed_when: false
+
+    - name: Reload if running configuration is not yet effective
+      ansible.builtin.service:
+        name: httpd
+        state: reloaded
+      when:
+        - not baseline_update.changed
+        - running_httpd.server | default('') != 'Apache'
+
+    - name: Apply pending configuration changes
+      ansible.builtin.meta: flush_handlers

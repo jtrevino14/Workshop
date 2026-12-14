@@ -1,0 +1,51 @@
+---
+- name: Report unsuccessful Capstone release
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+
+  vars:
+    mattermost_webhook: "{{ lookup('ansible.builtin.env', 'MATTERMOST_WEBHOOK_URL') }}"
+    release_message: |-
+      **AAP Capstone release failed**
+      Workflow: {{ awx_workflow_job_name | default('Capstone - Application Deployment') }}
+      Workflow job ID: {{ awx_workflow_job_id | default('not available') }}
+      Requested Git revision: {{ git_commit | default('manual-run', true) }}
+      Notification job SCM revision: {{ awx_project_revision | default('not available') }}
+      GitLab pipeline: {{ pipeline_id | default('manual-run') }}
+      A deployment, remediation or final validation failed. Review the workflow job output.
+
+  tasks:
+    - name: Report release failure in AAP job output
+      ansible.builtin.debug:
+        msg: "{{ release_message }}"
+
+    - name: Send optional Mattermost notification
+      when: mattermost_webhook | length > 0
+      block:
+        - name: Deliver Mattermost webhook
+          ansible.builtin.uri:
+            url: "{{ mattermost_webhook }}"
+            method: POST
+            body_format: json
+            body:
+              text: "{{ release_message }}"
+            status_code: 200
+            validate_certs: true
+            follow_redirects: none
+            timeout: 10
+          no_log: true
+
+        - name: Confirm notification delivery
+          ansible.builtin.debug:
+            msg: "Mattermost notification delivered."
+      rescue:
+        - name: Report notification delivery failure
+          ansible.builtin.debug:
+            msg: "Mattermost delivery failed; review the credential, connectivity and TLS trust."
+
+    - name: Report log-only notification mode
+      ansible.builtin.debug:
+        msg: "Mattermost not configured; AAP log only."
+      when: mattermost_webhook | length == 0
