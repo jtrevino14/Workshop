@@ -46,7 +46,7 @@
 
     - name: Validate application endpoint
       ansible.builtin.uri:
-        url: http://127.0.0.1/
+        url: http://localhost
         status_code: 200
         return_content: true
         use_proxy: false
