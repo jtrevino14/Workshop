@@ -70,7 +70,7 @@
 
     - name: Inspect running HTTPD response header
       ansible.builtin.uri:
-        url: http://127.0.0.1/
+        url: http://localhost
         method: HEAD
         status_code: 200
         use_proxy: false
