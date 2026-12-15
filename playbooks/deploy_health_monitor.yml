@@ -1,0 +1,112 @@
+---
+- name: Deploy Capstone health monitor
+  hosts: node01
+  become: true
+  gather_facts: false
+
+  vars:
+    monitor_target_url: "http://{{ hostvars['node02'].ansible_host | default('node02') }}/"
+    monitor_eda_url: "{{ lookup('ansible.builtin.env', 'EDA_EVENT_URL') }}"
+    monitor_eda_username: "{{ lookup('ansible.builtin.env', 'EDA_USERNAME') }}"
+    monitor_eda_password: "{{ lookup('ansible.builtin.env', 'EDA_PASSWORD') }}"
+
+  tasks:
+    - name: Validate monitor configuration
+      ansible.builtin.assert:
+        that:
+          - monitor_eda_url is match('^https://')
+          - monitor_eda_url is match('^[ -~]+\\Z')
+          - monitor_eda_username is match('^[ -~]+\\Z')
+          - "':' not in monitor_eda_username"
+          - monitor_eda_password is match('^[ -~]+\\Z')
+          - monitor_target_url is match('^https?://')
+          - monitor_target_url is match('^[ -~]+\\Z')
+        fail_msg: Attach the monitor credential and supply valid URLs and single-line ASCII credentials.
+      no_log: true
+
+    - name: Check if curl is installed
+      ansible.builtin.stat:
+        path: /usr/bin/curl
+      register: monitor_curl
+
+    - name: Install curl if missing
+      ansible.builtin.dnf:
+        name: curl
+        state: present
+      when: not monitor_curl.stat.exists
+
+    - name: Create monitor configuration directory
+      ansible.builtin.file:
+        path: /etc/capstone-monitor
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+
+    - name: Deploy health monitor script
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../monitoring/health_monitor.sh"
+        dest: /usr/local/bin/capstone-health-monitor.sh
+        owner: root
+        group: root
+        mode: '0755'
+      notify: Restart health monitor
+
+    - name: Write protected monitor environment file
+      ansible.builtin.copy:
+        dest: /etc/capstone-monitor/monitor.env
+        owner: root
+        group: root
+        mode: '0600'
+        content: |
+          TARGET_URL={{ monitor_target_url | to_json }}
+          EDA_EVENT_URL={{ monitor_eda_url | to_json }}
+          EDA_USERNAME={{ monitor_eda_username | to_json }}
+          EDA_PASSWORD={{ monitor_eda_password | to_json }}
+      no_log: true
+      diff: false
+      notify: Restart health monitor
+
+    - name: Deploy systemd service unit
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/capstone-health-monitor.service
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Capstone HTTPD health monitor
+          Wants=network-online.target
+          After=network-online.target
+
+          [Service]
+          Type=simple
+          EnvironmentFile=/etc/capstone-monitor/monitor.env
+          ExecStart=/usr/local/bin/capstone-health-monitor.sh
+          Restart=always
+          RestartSec=5s
+          DynamicUser=yes
+          NoNewPrivileges=yes
+          ProtectSystem=strict
+          ProtectHome=yes
+          PrivateTmp=yes
+
+          [Install]
+          WantedBy=multi-user.target
+      notify: Restart health monitor
+
+    - name: Apply pending monitor changes
+      ansible.builtin.meta: flush_handlers
+
+    - name: Enable and start health monitor
+      ansible.builtin.systemd_service:
+        name: capstone-health-monitor.service
+        state: started
+        enabled: true
+
+  handlers:
+    - name: Restart health monitor
+      ansible.builtin.systemd_service:
+        name: capstone-health-monitor.service
+        daemon_reload: true
+        state: restarted
