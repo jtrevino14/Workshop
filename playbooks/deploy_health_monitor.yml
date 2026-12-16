@@ -22,7 +22,7 @@
           - monitor_target_url is match('^https?://')
           - monitor_target_url is match('^[ -~]+\\Z')
         fail_msg: Attach the monitor credential and supply valid URLs and single-line ASCII credentials.
-      no_log: true
+      #no_log: true
 
     - name: Check if curl is installed
       ansible.builtin.stat:
@@ -63,7 +63,7 @@
           EDA_EVENT_URL={{ monitor_eda_url | to_json }}
           EDA_USERNAME={{ monitor_eda_username | to_json }}
           EDA_PASSWORD={{ monitor_eda_password | to_json }}
-      no_log: true
+      #no_log: true
       diff: false
       notify: Restart health monitor
 
