@@ -9,12 +9,10 @@
 
   rules:
     - name: Recover unavailable HTTPD service
-      condition:
-        all:
-          - event.payload.application == "httpd"
-          - event.payload.hostname == "node02"
-          - event.payload.status == "down"
-
+      condition: >-
+        event.payload.application == "httpd" and
+        event.payload.hostname == "node02" and
+        event.payload.status == "down"
       action:
         run_job_template:
           name: Capstone - Recover HTTPD
