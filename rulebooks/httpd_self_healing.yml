@@ -8,13 +8,8 @@
         port: 5000
 
   rules:
-    - name: Recover unavailable HTTPD service on node02
-      condition: >-
-        event.payload.application == "httpd"
-        and event.payload.status == "down"
-        and event.payload.hostname == "node02"
+    - name: Inspect incoming event
+      condition: event.meta is defined
       action:
-        run_job_template:
-          name: Capstone - Recover HTTPD
-          organization: Default
-          include_events: true
+        print_event:
+          pretty: true
